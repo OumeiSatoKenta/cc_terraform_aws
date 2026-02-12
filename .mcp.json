@@ -17,10 +17,6 @@
         "READ_OPERATIONS_ONLY": "true"
       }
     },
-    "drawio": {
-      "command": "npx",
-      "args": ["@drawio/mcp"]
-    },
     "awslabs.terraform-mcp-server": {
       "command": "uvx",
       "args": ["awslabs.terraform-mcp-server@latest"],

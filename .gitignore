@@ -1,0 +1,36 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfplan
+terraform.tfvars
+*.auto.tfvars
+
+# Lambda build artifacts
+build/
+lambda/**/package/
+lambda/**/*.zip
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+
+# Secrets
+.env
+*.pem
+
+# Steering files
+.steering/
+
+# Test
+.coverage
+htmlcov/

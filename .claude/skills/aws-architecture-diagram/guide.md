@@ -8,9 +8,9 @@
 - AWS Well-Architected Framework に準拠した設計を策定
 - 設計案をユーザーに提示し、承認を得てから図の作成に進む
 
-### 2. MCP活用
+### 2. ツール活用
 - **AWS Documentation MCP**: サービス仕様・ベストプラクティスの調査
-- **draw.io MCP** (`mcp__drawio__open_drawio_xml`): 生成したXMLをブラウザで表示
+- **Write ツール**: 生成したXMLを `docs/diagrams/` に `.drawio` ファイルとして保存（draw.ioデスクトップアプリやVSCode拡張で開ける）
 - 外部サービス（TiDB等）は **WebSearch / WebFetch** で公式ドキュメントを調査
 
 ### 3. 図のシンプルさ
