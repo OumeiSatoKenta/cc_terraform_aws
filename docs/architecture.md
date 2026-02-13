@@ -17,7 +17,7 @@
 | Amazon Bedrock Agent | AIエージェントオーケストレーション | マネージド、KB連携、サーバーレス |
 | Amazon Bedrock Knowledge Base | RAG検索 | S3 Vectors直接連携、マネージドチャンキング・埋め込み |
 | Amazon S3 Vectors | ベクトルデータベース | サーバーレス、低コスト、Bedrock KBネイティブ連携 |
-| Anthropic Claude 4.5 Sonnet | Foundation Model | 高品質な日本語応答、ツール使用対応 |
+| Anthropic Claude 4.5 Sonnet | Foundation Model (推論プロファイル `us.anthropic.claude-sonnet-4-5-20250929-v1:0` 経由) | 高品質な日本語応答、ツール使用対応。オンデマンドスループット非対応のため推論プロファイル必須 |
 | Amazon Titan Embed Text v2 | Embedding Model | Bedrockネイティブ、多言語対応、512次元（本プロジェクト設定） |
 | AWS Lambda | コンピュート | サーバーレス、イベント駆動、従量課金 |
 | Amazon API Gateway (HTTP) | API公開 | サーバーレス、Lambda統合、低レイテンシ |
@@ -102,7 +102,7 @@
 |-----------|----------|-------------|--------|------|
 | 社内ドキュメント | S3 | PDF, Markdown, TXT | KMS (SSE-KMS) | Bedrock KBデータソースとして直接利用 |
 | Notion同期データ | S3 (notion/ prefix) | Markdown | KMS (SSE-KMS) | Notion APIからのエクスポートデータ |
-| ベクトル埋め込み | S3 Vectors | float32 | KMS | サーバーレスベクトルDB |
+| ベクトル埋め込み | S3 Vectors | float32 (non-filterable: `AMAZON_BEDROCK_TEXT`, `AMAZON_BEDROCK_METADATA`) | KMS | サーバーレスベクトルDB、Bedrock KB用メタデータはnon-filterable必須 |
 | シークレット | Secrets Manager | JSON | KMS | 自動ローテーション対応 |
 | ログ | CloudWatch Logs | テキスト | デフォルト暗号化 | Lambda自動連携 |
 | 監査ログ | CloudTrail → S3 | JSON | KMS | コンプライアンス要件 |
@@ -114,20 +114,31 @@
 
 # Vector Bucket
 resource "aws_s3vectors_vector_bucket" "main" {
-  bucket_name    = "${var.project_name}-kb-vectors"
+  vector_bucket_name = "${var.project_name}-kb-vectors"
   encryption_configuration {
+    sse_type    = "aws:kms"
     kms_key_arn = var.kms_key_arn
   }
 }
 
 # Vector Index
 resource "aws_s3vectors_index" "main" {
-  vector_bucket_name = aws_s3vectors_vector_bucket.main.bucket_name
+  vector_bucket_name = aws_s3vectors_vector_bucket.main.vector_bucket_name
   index_name         = "knowledge-base-index"
 
   data_type       = "float32"
   dimension       = 512         # Titan Embed Text v2（デフォルト1024、コストと精度のバランスで512を明示指定）
   distance_metric = "cosine"    # テキスト類似検索に最適
+
+  # Bedrock KB が格納するテキストチャンクとメタデータを non-filterable に設定。
+  # デフォルトでは全メタデータが filterable（2048バイト上限）のため、
+  # テキストチャンクが上限を超えてインジェスション失敗する。
+  metadata_configuration {
+    non_filterable_metadata_keys = [
+      "AMAZON_BEDROCK_TEXT",      # ドキュメントから抽出されたテキストチャンク
+      "AMAZON_BEDROCK_METADATA",  # Bedrock が管理するソース帰属用メタデータ
+    ]
+  }
 }
 
 # Knowledge Base
@@ -249,15 +260,27 @@ resource "aws_dynamodb_table" "idempotency" {
 └──────────────────────────────────────────┘
 ```
 
+### KMSキーポリシー
+
+KMSキーには以下のサービスプリンシパルへのアクセス許可が必要:
+
+| サービスプリンシパル | 用途 | 必要なアクション |
+|---|---|---|
+| `bedrock.amazonaws.com` | Bedrock Agent / Knowledge Base の暗号化 | Decrypt, DescribeKey, Encrypt, GenerateDataKey*, ReEncrypt* |
+| `indexing.s3vectors.amazonaws.com` | S3 Vectors の非同期インデックス構築 | Decrypt, DescribeKey, Encrypt, GenerateDataKey*, ReEncrypt* |
+| `logs.{region}.amazonaws.com` | CloudWatch Logs の暗号化 | Decrypt, DescribeKey, Encrypt, GenerateDataKey*, ReEncrypt* |
+
+> **注**: `indexing.s3vectors.amazonaws.com` はS3 Vectorsインデックス作成時に必須。この許可がないと `CreateIndex` が `AccessDeniedException` で失敗する。
+
 ### IAMロール設計
 
 | ロール | 信頼ポリシー | 権限 |
 |-------|------------|------|
 | Bedrock Agent実行ロール | bedrock.amazonaws.com (SourceAccount条件付き) | InvokeModel, Lambda:InvokeFunction |
 | Knowledge Base実行ロール | bedrock.amazonaws.com (SourceAccount条件付き) | InvokeModel (Embedding), S3:GetObject, S3Vectors APIアクセス |
-| Lambda実行ロール (Slack Handler) | lambda.amazonaws.com | SQS:SendMessage, SecretsManager:GetSecretValue, KMS:Decrypt, CloudWatch:PutLogEvents |
-| Lambda実行ロール (Processor) | lambda.amazonaws.com | Bedrock:InvokeAgent, SecretsManager:GetSecretValue, KMS:Decrypt, CloudWatch:PutLogEvents |
-| Lambda実行ロール (Notion Sync) | lambda.amazonaws.com | S3:PutObject, Bedrock:StartIngestionJob, SecretsManager:GetSecretValue, KMS:Decrypt |
+| Lambda実行ロール (Slack Handler) | lambda.amazonaws.com | SQS:SendMessage, SecretsManager:GetSecretValue, KMS:Decrypt/GenerateDataKey, CloudWatch:PutLogEvents |
+| Lambda実行ロール (Processor) | lambda.amazonaws.com | Bedrock:InvokeAgent, SecretsManager:GetSecretValue, KMS:Decrypt/GenerateDataKey, CloudWatch:PutLogEvents |
+| Lambda実行ロール (Notion Sync) | lambda.amazonaws.com | S3:PutObject, Bedrock:StartIngestionJob, SecretsManager:GetSecretValue, KMS:Decrypt/GenerateDataKey |
 
 ### IAMポリシー例
 
@@ -281,9 +304,9 @@ resource "aws_dynamodb_table" "idempotency" {
       "Resource": "arn:aws:secretsmanager:us-east-1:${account_id}:secret:${project_name}-slack-*"
     },
     {
-      "Sid": "KMSDecrypt",
+      "Sid": "KMSAccess",
       "Effect": "Allow",
-      "Action": ["kms:Decrypt"],
+      "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
       "Resource": "arn:aws:kms:us-east-1:${account_id}:key/${kms_key_id}"
     },
     {
@@ -314,9 +337,9 @@ resource "aws_dynamodb_table" "idempotency" {
       "Resource": "arn:aws:secretsmanager:us-east-1:${account_id}:secret:${project_name}-slack-*"
     },
     {
-      "Sid": "KMSDecrypt",
+      "Sid": "KMSAccess",
       "Effect": "Allow",
-      "Action": ["kms:Decrypt"],
+      "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
       "Resource": "arn:aws:kms:us-east-1:${account_id}:key/${kms_key_id}"
     },
     {
@@ -353,9 +376,9 @@ resource "aws_dynamodb_table" "idempotency" {
       "Resource": "arn:aws:secretsmanager:us-east-1:${account_id}:secret:${project_name}-notion-*"
     },
     {
-      "Sid": "KMSDecrypt",
+      "Sid": "KMSAccess",
       "Effect": "Allow",
-      "Action": ["kms:Decrypt"],
+      "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
       "Resource": "arn:aws:kms:us-east-1:${account_id}:key/${kms_key_id}"
     },
     {

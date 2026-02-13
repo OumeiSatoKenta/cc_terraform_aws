@@ -70,7 +70,7 @@ Terraformによる完全なIaCで構築し、**完全サーバーレスアーキ
 **受け入れ条件**:
 - [ ] `aws_bedrockagent_agent` でBedrock Agentが作成される
 - [ ] エージェントの指示文（instruction）にRAG検索の応答ロジックが記述されている
-- [ ] Foundation Modelとして `anthropic.claude-sonnet-4-5-20250929-v1:0` が設定されている（us-east-1リージョンで利用可能を確認済み: 2026-02-12）
+- [ ] Foundation Modelとして推論プロファイル `us.anthropic.claude-sonnet-4-5-20250929-v1:0` が設定されている（オンデマンドスループット非対応のため推論プロファイル経由で使用。us-east-1リージョンで利用可能を確認済み: 2026-02-12）
 - [ ] `aws_bedrockagent_agent_alias` でエージェントエイリアスが作成される
 - [ ] KMS暗号化が設定されている（`customer_encryption_key_arn`）
 

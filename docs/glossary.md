@@ -74,13 +74,15 @@
 
 **Terraformリソース**: `aws_s3vectors_vector_bucket`, `aws_s3vectors_index`
 
+**メタデータ設定**: Bedrock KB と連携する場合、インデックス作成時に `AMAZON_BEDROCK_TEXT`（テキストチャンク）と `AMAZON_BEDROCK_METADATA`（ソース帰属メタデータ）を non-filterable metadata keys として設定する必要がある。デフォルトでは全メタデータが filterable（上限2048バイト）のため、テキストチャンクが上限を超えてインジェスションが失敗する。
+
 ### Foundation Model (FM)
 
 **定義**: 大規模データで事前学習された汎用AIモデル。タスクに応じてプロンプトで指示して使用する
 
 **本プロジェクトでの用途**: Anthropic Claude 4.5 Sonnet をBedrock Agentのオーケストレーション・回答生成に使用
 
-**モデルID**: `anthropic.claude-sonnet-4-5-20250929-v1:0`（[Bedrock正式モデルID](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-supported.html)、us-east-1リージョンで利用可能を確認済み: 2026-02-12）
+**モデルID**: `anthropic.claude-sonnet-4-5-20250929-v1:0`（[Bedrock正式モデルID](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-supported.html)）。Bedrock Agentで使用する場合はオンデマンドスループットが非対応のため、推論プロファイルID `us.anthropic.claude-sonnet-4-5-20250929-v1:0` を指定する必要がある（us-east-1リージョンで利用可能を確認済み: 2026-02-12）
 
 ### Embedding Model
 
@@ -160,7 +162,7 @@
 
 **意味**: 大規模事前学習済みAIモデル
 
-**本プロジェクトでの使用**: Claude Sonnet 4.5 `anthropic.claude-sonnet-4-5-20250929-v1:0` (回答生成), Titan Embed Text v2 `amazon.titan-embed-text-v2:0` (ベクトル化)（us-east-1リージョンで利用可能を確認済み: 2026-02-12）
+**本プロジェクトでの使用**: Claude Sonnet 4.5 `us.anthropic.claude-sonnet-4-5-20250929-v1:0` (回答生成、推論プロファイル経由), Titan Embed Text v2 `amazon.titan-embed-text-v2:0` (ベクトル化)（us-east-1リージョンで利用可能を確認済み: 2026-02-12）
 
 ## Terraform / IaC用語
 

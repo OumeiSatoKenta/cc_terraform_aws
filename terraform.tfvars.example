@@ -1,0 +1,4 @@
+region       = "us-east-1"
+project_name = "bedrock-slack-assistant"
+environment  = "dev"
+alarm_email  = "alerts@example.com"
